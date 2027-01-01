@@ -5,16 +5,18 @@
 <title>Get eBay Image URLs</title>
 <style>
   body { font-family: system-ui, sans-serif; padding: 20px; background: #111; color: #eee; }
-  button { padding: 10px 16px; font-size: 16px; margin-bottom: 20px; }
+  button { padding: 10px 16px; font-size: 16px; margin: 0 8px 20px 0; }
   table { border-collapse: collapse; width: 100%; }
   th, td { border: 1px solid #444; padding: 8px; text-align: left; font-size: 14px; }
   th { background: #222; }
   img { max-height: 60px; }
   .status { color: #aaa; margin-bottom: 10px; }
+  #copyBtn { display: none; background: #2563eb; color: white; border: none; border-radius: 6px; }
 </style>
 </head>
 <body>
   <button id="start">Fetch All Image URLs</button>
+  <button id="copyBtn">Copy Image URLs</button>
   <div class="status" id="status"></div>
   <table id="results">
     <thead>
@@ -32,6 +34,8 @@
 <script>
   const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQC0oTQEVVzoNRYrTdZ4LU3yRZZCQugnVwj0_sUUJcUDw4l_DbncBWdWIWZxLvRT5b9j5l_9a0LfA2V/pub?gid=866828695&single=true&output=csv';
   const WORKER = 'https://ebay-image-proxy.andypeninger.workers.dev';
+
+  let imageUrls = [];
 
   function parseCSVRow(row) {
     const result = [];
@@ -52,8 +56,11 @@
   async function run() {
     const status = document.getElementById('status');
     const tbody = document.querySelector('#results tbody');
+    const copyBtn = document.getElementById('copyBtn');
     status.textContent = 'Loading CSV...';
     tbody.innerHTML = '';
+    imageUrls = [];
+    copyBtn.style.display = 'none';
 
     const res = await fetch(CSV_URL);
     const text = await res.text();
@@ -77,9 +84,10 @@
             imageUrl = data.imageUrl || '';
           }
         } catch (e) {}
-        // small delay so we don't hammer the worker
         await new Promise(r => setTimeout(r, 250));
       }
+
+      imageUrls.push(imageUrl);
 
       const tr = document.createElement('tr');
       tr.innerHTML = `
@@ -94,10 +102,28 @@
       status.textContent = `Processed ${i + 1} / ${lines.length}`;
     }
 
-    status.textContent = 'Done. Copy the Image URL column into your sheet.';
+    status.textContent = 'Done. Click "Copy Image URLs" then paste into your sheet.';
+    copyBtn.style.display = 'inline-block';
   }
 
   document.getElementById('start').onclick = run;
+
+  document.getElementById('copyBtn').onclick = async () => {
+    const text = imageUrls.join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      document.getElementById('status').textContent = 'Copied! Paste into the Image URL column.';
+    } catch (e) {
+      // fallback
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      document.getElementById('status').textContent = 'Copied! Paste into the Image URL column.';
+    }
+  };
 </script>
 </body>
 </html>
