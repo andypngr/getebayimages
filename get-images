@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Get eBay Image URLs</title>
+<style>
+  body { font-family: system-ui, sans-serif; padding: 20px; background: #111; color: #eee; }
+  button { padding: 10px 16px; font-size: 16px; margin-bottom: 20px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #444; padding: 8px; text-align: left; font-size: 14px; }
+  th { background: #222; }
+  img { max-height: 60px; }
+  .status { color: #aaa; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+  <button id="start">Fetch All Image URLs</button>
+  <div class="status" id="status"></div>
+  <table id="results">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Card</th>
+        <th>Item ID</th>
+        <th>Image URL</th>
+        <th>Preview</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+<script>
+  const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQC0oTQEVVzoNRYrTdZ4LU3yRZZCQugnVwj0_sUUJcUDw4l_DbncBWdWIWZxLvRT5b9j5l_9a0LfA2V/pub?gid=866828695&single=true&output=csv';
+  const WORKER = 'https://ebay-image-proxy.andypeninger.workers.dev';
+
+  function parseCSVRow(row) {
+    const result = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < row.length; i++) {
+      const char = row[i];
+      const next = row[i + 1];
+      if (char === '"' && inQuotes && next === '"') { current += '"'; i++; }
+      else if (char === '"') { inQuotes = !inQuotes; }
+      else if (char === ',' && !inQuotes) { result.push(current); current = ''; }
+      else { current += char; }
+    }
+    result.push(current);
+    return result;
+  }
+
+  async function run() {
+    const status = document.getElementById('status');
+    const tbody = document.querySelector('#results tbody');
+    status.textContent = 'Loading CSV...';
+    tbody.innerHTML = '';
+
+    const res = await fetch(CSV_URL);
+    const text = await res.text();
+    const lines = text.trim().split('\n').slice(1); // skip header
+
+    status.textContent = `Found ${lines.length} rows. Fetching images...`;
+
+    for (let i = 0; i < lines.length; i++) {
+      const cols = parseCSVRow(lines[i]);
+      const cardName = cols[2] || '';
+      const itemId = (cols[6] || '').trim();
+
+      if (!itemId && !cardName) continue;
+
+      let imageUrl = '';
+      if (itemId) {
+        try {
+          const r = await fetch(`${WORKER}?itemId=${itemId}`);
+          if (r.ok) {
+            const data = await r.json();
+            imageUrl = data.imageUrl || '';
+          }
+        } catch (e) {}
+        // small delay so we don't hammer the worker
+        await new Promise(r => setTimeout(r, 250));
+      }
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${i + 2}</td>
+        <td>${cardName}</td>
+        <td>${itemId}</td>
+        <td style="word-break:break-all">${imageUrl}</td>
+        <td>${imageUrl ? `<img src="${imageUrl}">` : ''}</td>
+      `;
+      tbody.appendChild(tr);
+
+      status.textContent = `Processed ${i + 1} / ${lines.length}`;
+    }
+
+    status.textContent = 'Done. Copy the Image URL column into your sheet.';
+  }
+
+  document.getElementById('start').onclick = run;
+</script>
+</body>
+</html>
